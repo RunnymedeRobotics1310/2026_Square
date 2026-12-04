@@ -11,163 +11,184 @@ import frc.robot.Constants.DriveConstants.DriveMode;
 import frc.robot.Constants.OperatorInputConstants;
 import frc.robot.commands.CancelCommand;
 import frc.robot.commands.GameController;
-import frc.robot.subsystems.DriveSubsystem;
+import frc.robot.commands.catapult.IntakeCommand;
+import frc.robot.commands.catapult.LaunchCommand;
+import frc.robot.commands.catapult.ReloadCommand;
 import frc.robot.subsystems.BallSubsystem;
+import frc.robot.subsystems.DriveSubsystem;
 
 /**
  * The DriverController exposes all driver functions
- * <p>
- * Extend SubsystemBase in order to have a built in periodic call to support SmartDashboard updates
+ *
+ * <p>Extend SubsystemBase in order to have a built in periodic call to support SmartDashboard
+ * updates
  */
 public class OperatorInput extends SubsystemBase {
 
-    private final GameController driverController;
+  private final GameController driverController;
 
-    // Auto Setup Choosers
-    SendableChooser<AutoPattern> autoPatternChooser = new SendableChooser<>();
-    SendableChooser<Integer>     waitTimeChooser    = new SendableChooser<>();
-    SendableChooser<DriveMode>   driveModeChooser   = new SendableChooser<>();
+  // Auto Setup Choosers
+  SendableChooser<AutoPattern> autoPatternChooser = new SendableChooser<>();
+  SendableChooser<Integer> waitTimeChooser = new SendableChooser<>();
+  SendableChooser<DriveMode> driveModeChooser = new SendableChooser<>();
 
-    /**
-     * Construct an OperatorInput class that is fed by a DriverController and optionally an
-     * OperatorController.
-     */
-    public OperatorInput() {
+  /**
+   * Construct an OperatorInput class that is fed by a DriverController and optionally an
+   * OperatorController.
+   */
+  public OperatorInput() {
 
-        driverController = new GameController(OperatorInputConstants.DRIVER_CONTROLLER_PORT,
+    driverController =
+        new GameController(
+            OperatorInputConstants.DRIVER_CONTROLLER_PORT,
             OperatorInputConstants.DRIVER_CONTROLLER_DEADBAND);
 
-        // Initialize the dashboard selectors
-        autoPatternChooser.setDefaultOption("Do Nothing", AutoPattern.DO_NOTHING);
-        SmartDashboard.putData("Auto Pattern", autoPatternChooser);
-        autoPatternChooser.addOption("Drive Forward", AutoPattern.DRIVE_FORWARD);
-        autoPatternChooser.addOption("Box", AutoPattern.BOX);
+    // Initialize the dashboard selectors
+    autoPatternChooser.setDefaultOption("Do Nothing", AutoPattern.DO_NOTHING);
+    SmartDashboard.putData("Auto Pattern", autoPatternChooser);
+    autoPatternChooser.addOption("Drive Forward", AutoPattern.DRIVE_FORWARD);
+    autoPatternChooser.addOption("Box", AutoPattern.BOX);
 
-        waitTimeChooser.setDefaultOption("No wait", 0);
-        SmartDashboard.putData("Auto Wait Time", waitTimeChooser);
-        waitTimeChooser.addOption("1 second", 1);
-        waitTimeChooser.addOption("3 seconds", 3);
-        waitTimeChooser.addOption("5 seconds", 5);
+    waitTimeChooser.setDefaultOption("No wait", 0);
+    SmartDashboard.putData("Auto Wait Time", waitTimeChooser);
+    waitTimeChooser.addOption("1 second", 1);
+    waitTimeChooser.addOption("3 seconds", 3);
+    waitTimeChooser.addOption("5 seconds", 5);
 
-        driveModeChooser.setDefaultOption("Arcade", DriveMode.ARCADE);
-        SmartDashboard.putData("Drive Mode", driveModeChooser);
-        driveModeChooser.addOption("Tank", DriveMode.TANK);
-        driveModeChooser.addOption("Single Stick (L)", DriveMode.SINGLE_STICK_LEFT);
-        driveModeChooser.addOption("Single Stick (R)", DriveMode.SINGLE_STICK_RIGHT);
+    driveModeChooser.setDefaultOption("Arcade", DriveMode.ARCADE);
+    SmartDashboard.putData("Drive Mode", driveModeChooser);
+    driveModeChooser.addOption("Tank", DriveMode.TANK);
+    driveModeChooser.addOption("Single Stick (L)", DriveMode.SINGLE_STICK_LEFT);
+    driveModeChooser.addOption("Single Stick (R)", DriveMode.SINGLE_STICK_RIGHT);
+  }
+
+  /**
+   * Configure the button bindings for all operator commands
+   *
+   * <p>NOTE: This routine requires all subsystems to be passed in
+   *
+   * <p>NOTE: This routine must only be called once from the RobotContainer
+   *
+   * @param driveSubsystem
+   */
+  public void configureButtonBindings(DriveSubsystem driveSubsystem, BallSubsystem ballSubsystem) {
+
+    // Cancel Command - cancels all running commands on all subsystems
+    new Trigger(this::isCancel).onTrue(new CancelCommand(this, driveSubsystem, ballSubsystem));
+
+    // Gyro and Encoder Reset
+    new Trigger(driverController::getBackButton)
+        .onTrue(new InstantCommand(driveSubsystem::resetEncoders));
+
+    new Trigger(this::isReload).whileTrue(new ReloadCommand(ballSubsystem));
+    new Trigger(this::isLaunch).onTrue(new LaunchCommand(ballSubsystem));
+    new Trigger(this::isIntake).whileTrue(new IntakeCommand(ballSubsystem));
+
+    new Trigger(this::isDisableCompressor)
+        .onTrue(new InstantCommand(ballSubsystem::disableCompressor));
+    new Trigger(this::isEnableCompressor)
+        .onTrue(new InstantCommand(ballSubsystem::enableCompressor));
+  }
+
+  /*
+   * Auto Pattern Selectors
+   */
+  public AutoPattern getAutoPattern() {
+    return autoPatternChooser.getSelected();
+  }
+
+  public Integer getAutoDelay() {
+    return waitTimeChooser.getSelected();
+  }
+
+  /*
+   * Cancel Command support
+   * Do not end the command while the button is pressed
+   */
+  public boolean isCancel() {
+    return driverController.getStartButton();
+  }
+
+  public boolean isReload() {
+    return driverController.getBButton();
+  }
+
+  public boolean isLaunch() {
+    return driverController.getRightTriggerAxis() > 0.5;
+  }
+
+  public boolean isIntake() {
+    return driverController.getAButton();
+  }
+
+  /*
+   * The following routines are used by the default commands for each subsystem
+   *
+   * They allow the default commands to get user input to manually move the
+   * robot elements.
+   */
+  /*
+   * Drive Subsystem
+   */
+  public DriveMode getSelectedDriveMode() {
+    return driveModeChooser.getSelected();
+  }
+
+  public boolean isBoost() {
+    return driverController.getLeftBumperButton();
+  }
+
+  public boolean isSlowDown() {
+    return driverController.getRightBumperButton();
+  }
+
+  public double getLeftSpeed() {
+    return driverController.getLeftY();
+  }
+
+  public double getRightSpeed() {
+    return driverController.getRightY();
+  }
+
+  public boolean isDisableCompressor() {
+    return driverController.getPOV() == 0;
+  }
+
+  public boolean isEnableCompressor() {
+    return driverController.getPOV() == 270;
+  }
+
+  public double getSpeed() {
+
+    if (driveModeChooser.getSelected() == DriveMode.SINGLE_STICK_RIGHT) {
+      return driverController.getRightY();
     }
 
-    /**
-     * Configure the button bindings for all operator commands
-     * <p>
-     * NOTE: This routine requires all subsystems to be passed in
-     * <p>
-     * NOTE: This routine must only be called once from the RobotContainer
-     *
-     * @param driveSubsystem
-     */
-    public void configureButtonBindings(DriveSubsystem driveSubsystem, BallSubsystem ballSubsystem) {
+    return driverController.getLeftY();
+  }
 
-        // Cancel Command - cancels all running commands on all subsystems
-        new Trigger(() -> isCancel())
-            .onTrue(new CancelCommand(this, driveSubsystem));
+  public double getTurn() {
 
-        // Gyro and Encoder Reset
-        new Trigger(() -> driverController.getBackButton())
-            .onTrue(new InstantCommand(() -> {
-                driveSubsystem.resetEncoders();
-            }));
-
+    if (driveModeChooser.getSelected() == DriveMode.SINGLE_STICK_LEFT) {
+      return driverController.getLeftX();
     }
 
-    /*
-     * Auto Pattern Selectors
-     */
-    public AutoPattern getAutoPattern() {
-        return autoPatternChooser.getSelected();
-    }
+    return driverController.getRightX();
+  }
 
-    public Integer getAutoDelay() {
-        return waitTimeChooser.getSelected();
-    }
+  /*
+   * Support for haptic feedback to the driver
+   */
+  public void startVibrate() {
+    driverController.setRumble(GenericHID.RumbleType.kBothRumble, 1);
+  }
 
-    /*
-     * Cancel Command support
-     * Do not end the command while the button is pressed
-     */
-    public boolean isCancel() {
-        return driverController.getStartButton();
-    }
+  public void stopVibrate() {
+    driverController.setRumble(GenericHID.RumbleType.kBothRumble, 0);
+  }
 
-    public boolean isReload(){
-        return driverController.getBButton();
-    }
-
-    public boolean isLaunch(){
-        return driverController.getRightTriggerAxis() > 0.5;
-    }
-
-    /*
-     * The following routines are used by the default commands for each subsystem
-     *
-     * They allow the default commands to get user input to manually move the
-     * robot elements.
-     */
-    /*
-     * Drive Subsystem
-     */
-    public DriveMode getSelectedDriveMode() {
-        return driveModeChooser.getSelected();
-    }
-
-    public boolean isBoost() {
-        return driverController.getLeftBumperButton();
-    }
-
-    public boolean isSlowDown() {
-        return driverController.getRightBumperButton();
-    }
-
-    public double getLeftSpeed() {
-        return driverController.getLeftY();
-    }
-
-    public double getRightSpeed() {
-        return driverController.getRightY();
-    }
-
-    public double getSpeed() {
-
-        if (driveModeChooser.getSelected() == DriveMode.SINGLE_STICK_RIGHT) {
-            return driverController.getRightY();
-        }
-
-        return driverController.getLeftY();
-    }
-
-    public double getTurn() {
-
-        if (driveModeChooser.getSelected() == DriveMode.SINGLE_STICK_LEFT) {
-            return driverController.getLeftX();
-        }
-
-        return driverController.getRightX();
-    }
-
-    /*
-     * Support for haptic feedback to the driver
-     */
-    public void startVibrate() {
-        driverController.setRumble(GenericHID.RumbleType.kBothRumble, 1);
-    }
-
-    public void stopVibrate() {
-        driverController.setRumble(GenericHID.RumbleType.kBothRumble, 0);
-    }
-
-
-    @Override
-    public void periodic() {
-        SmartDashboard.putString("Driver Controller", driverController.toString());
-    }
-
+  @Override
+  public void periodic() {
+    SmartDashboard.putString("Driver Controller", driverController.toString());
+  }
 }

@@ -1,6 +1,7 @@
 package frc.robot.commands;
 
 import frc.robot.OperatorInput;
+import frc.robot.subsystems.BallSubsystem;
 import frc.robot.subsystems.DriveSubsystem;
 
 /**
@@ -11,6 +12,7 @@ public class CancelCommand extends LoggingCommand {
 
     private final OperatorInput  operatorInput;
     private final DriveSubsystem driveSubsystem;
+    private final BallSubsystem ballSubsystem;
 
     /**
      * Cancel the commands running on all subsystems.
@@ -18,12 +20,13 @@ public class CancelCommand extends LoggingCommand {
      * All subsystems must be passed to this command, and each subsystem should have a stop command
      * that safely stops the robot from moving.
      */
-    public CancelCommand(OperatorInput operatorInput, DriveSubsystem driveSubsystem) {
+    public CancelCommand(OperatorInput operatorInput, DriveSubsystem driveSubsystem, BallSubsystem ballSubsystem) {
 
         this.operatorInput  = operatorInput;
         this.driveSubsystem = driveSubsystem;
+        this.ballSubsystem = ballSubsystem;
 
-        addRequirements(driveSubsystem);
+        addRequirements(driveSubsystem, ballSubsystem);
     }
 
     @Override
